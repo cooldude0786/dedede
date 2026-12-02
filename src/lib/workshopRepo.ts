@@ -55,6 +55,22 @@ export async function getGlobalWorkshopState(): Promise<PublicWorkshopState> {
   };
 }
 
+export async function getUserIfExists(userId: number) {
+  await ensureSchema();
+  const db = getDb();
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export async function getOrCreateUserProgress(
   userId: number,
 ): Promise<UserProgressBundle> {
@@ -163,8 +179,12 @@ export async function authenticatePresenterEnv(
 }
 
 export async function verifyUserCredentials(emailInput: string, passwordInput: string) {
-  const presenter = await authenticatePresenterEnv(emailInput, passwordInput);
-  if (presenter) return presenter;
+  const presenterEmail = process.env.PRESENTER_EMAIL
+    ? normalizeEmail(process.env.PRESENTER_EMAIL)
+    : "";
+  if (presenterEmail && normalizeEmail(emailInput) === presenterEmail) {
+    return authenticatePresenterEnv(emailInput, passwordInput);
+  }
 
   await ensureSchema();
   const db = getDb();

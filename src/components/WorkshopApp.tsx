@@ -90,6 +90,10 @@ export default function WorkshopApp({
     setActiveEpisode(epId);
     window.scrollTo({ top: 0, behavior: "smooth" });
 
+    const canAccess =
+      user.role === "presenter" || workshop.unlockedEpisodes.includes(epId);
+    if (!canAccess) return;
+
     try {
       await fetch("/api/progress", {
         method: "POST",

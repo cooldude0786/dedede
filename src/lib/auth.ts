@@ -12,9 +12,13 @@ export interface SessionPayload {
 }
 
 function getSecretKey(): Uint8Array {
-  const secret =
-    process.env.AUTH_SECRET ||
-    "dev-only-insecure-secret-change-in-production-vercel-env";
+  const secret = process.env.AUTH_SECRET?.trim();
+  if (!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("AUTH_SECRET environment variable must be set in production.");
+    }
+    return new TextEncoder().encode("dev-only-insecure-secret-local");
+  }
   return new TextEncoder().encode(secret);
 }
 

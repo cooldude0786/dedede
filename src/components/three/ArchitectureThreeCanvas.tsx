@@ -45,12 +45,36 @@ function createGeometryForKind(kind: NodeKind): THREE.BufferGeometry {
   }
 }
 
+function disposeGroupChildren(group: THREE.Group) {
+  while (group.children.length > 0) {
+    const child = group.children[0];
+    group.remove(child);
+    child.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
+        obj.geometry.dispose();
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach((m) => m.dispose());
+        } else {
+          obj.material.dispose();
+        }
+      }
+    });
+  }
+}
+
 export default function ArchitectureThreeCanvas({
   diagram,
   activeStepId,
   visibleSteps,
 }: ArchitectureThreeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const dynamicGroupRef = useRef<THREE.Group | null>(null);
+  const nodeMeshesRef = useRef<Map<string, THREE.Mesh>>(new Map());
+  const activeCurveRef = useRef<THREE.QuadraticBezierCurve3 | null>(null);
+  const packetRef = useRef<THREE.Mesh | null>(null);
+  const highlightedIdsRef = useRef<Set<string>>(new Set());
+  const nodesRef = useRef<DiagramNode[]>(diagram.nodes);
+
   const [projectedLabels, setProjectedLabels] = useState<
     Record<string, { x: number; y: number; visible: boolean }>
   >({});
@@ -72,13 +96,21 @@ export default function ArchitectureThreeCanvas({
     return set;
   }, [activeStep]);
 
+  highlightedIdsRef.current = highlightedNodeIds;
+  nodesRef.current = diagram.nodes;
+
+  // Effect 1: Create a single persistent WebGLRenderer for the component lifetime
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     let renderer: THREE.WebGLRenderer | null = null;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       return;
     }
@@ -99,10 +131,13 @@ export default function ArchitectureThreeCanvas({
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
-    // Subtle floor grid
     const grid = new THREE.GridHelper(16, 16, 0x2d2d2d, 0x1e1e1e);
     grid.position.y = -2.25;
     stageGroup.add(grid);
+
+    const dynamicGroup = new THREE.Group();
+    stageGroup.add(dynamicGroup);
+    dynamicGroupRef.current = dynamicGroup;
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.65));
     const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
@@ -112,83 +147,6 @@ export default function ArchitectureThreeCanvas({
     const accentLight = new THREE.PointLight(0xe50914, 10, 22);
     accentLight.position.set(-4, 3, 5);
     scene.add(accentLight);
-
-    // Nodes
-    const nodePosMap = new Map<string, THREE.Vector3>();
-    const nodeMeshes = new Map<string, THREE.Mesh>();
-
-    diagram.nodes.forEach((node: DiagramNode) => {
-      const colorHex = KIND_COLORS[node.kind];
-      const isActive = highlightedNodeIds.has(node.id);
-      const geo = createGeometryForKind(node.kind);
-      const mat = new THREE.MeshStandardMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: isActive ? 0.55 : 0.16,
-        roughness: 0.35,
-        metalness: 0.45,
-      });
-
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(...node.position);
-      stageGroup.add(mesh);
-
-      const edgesGeo = new THREE.EdgesGeometry(geo);
-      const edgesMat = new THREE.LineBasicMaterial({
-        color: isActive ? 0xffffff : colorHex,
-        transparent: true,
-        opacity: isActive ? 0.9 : 0.35,
-      });
-      mesh.add(new THREE.LineSegments(edgesGeo, edgesMat));
-
-      nodePosMap.set(node.id, new THREE.Vector3(...node.position));
-      nodeMeshes.set(node.id, mesh);
-    });
-
-    // Step curves + active flying packet
-    const stepCurves: { step: DiagramStep; curve: THREE.QuadraticBezierCurve3 }[] = [];
-
-    visibleSteps.forEach((step, idx) => {
-      const fromPos = nodePosMap.get(step.from);
-      const toPos = nodePosMap.get(step.to);
-      if (!fromPos || !toPos) return;
-
-      const isStepActive = activeStep?.id === step.id;
-      const mid = fromPos.clone().add(toPos).multiplyScalar(0.5);
-      mid.y += idx % 2 === 0 ? 0.65 : -0.65;
-      mid.z += isStepActive ? 0.75 : 0.25;
-
-      const curve = new THREE.QuadraticBezierCurve3(fromPos, mid, toPos);
-      stepCurves.push({ step, curve });
-
-      const curvePoints = curve.getPoints(32);
-      const lineGeo = new THREE.BufferGeometry().setFromPoints(curvePoints);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: isStepActive ? STEP_COLOR_HEX[step.color] : 0x52525b,
-        transparent: true,
-        opacity: isStepActive ? 1 : 0.28,
-      });
-      stageGroup.add(new THREE.Line(lineGeo, lineMat));
-    });
-
-    const activeCurveEntry =
-      stepCurves.find((c) => c.step.id === activeStep?.id) ?? stepCurves[0] ?? null;
-
-    let packetMesh: THREE.Mesh | null = null;
-    let haloMesh: THREE.Mesh | null = null;
-    if (activeCurveEntry) {
-      const color = STEP_COLOR_HEX[activeCurveEntry.step.color];
-      packetMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xffffff }),
-      );
-      haloMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.26, 16, 16),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45 }),
-      );
-      packetMesh.add(haloMesh);
-      stageGroup.add(packetMesh);
-    }
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container || !renderer) return;
@@ -210,29 +168,28 @@ export default function ArchitectureThreeCanvas({
       stageGroup.rotation.x += (rotationRef.current.rx - stageGroup.rotation.x) * 0.1;
       stageGroup.rotation.y += (rotationRef.current.ry - stageGroup.rotation.y) * 0.1;
 
-      nodeMeshes.forEach((mesh, id) => {
-        const isActive = highlightedNodeIds.has(id);
+      nodeMeshesRef.current.forEach((mesh, id) => {
+        const isActive = highlightedIdsRef.current.has(id);
         const targetScale = isActive ? 1.12 + Math.sin(elapsed * 4) * 0.04 : 1;
         mesh.scale.setScalar(targetScale);
       });
 
-      if (packetMesh && activeCurveEntry) {
+      if (packetRef.current && activeCurveRef.current) {
         const t = (elapsed * 0.55) % 1;
-        activeCurveEntry.curve.getPoint(t, packetMesh.position);
+        activeCurveRef.current.getPoint(t, packetRef.current.position);
       }
 
       renderer?.render(scene, camera);
 
-      // Update projected HTML labels every 2 frames to keep React lightweight
       frameCounter += 1;
       if (frameCounter % 2 === 0 && container) {
         const w = container.clientWidth;
-        const h = container.clientHeight;
+        const h = Math.max(container.clientHeight, 1);
         const nextLabels: Record<string, { x: number; y: number; visible: boolean }> = {};
         stageGroup.updateMatrixWorld();
 
-        diagram.nodes.forEach((node) => {
-          const mesh = nodeMeshes.get(node.id);
+        nodesRef.current.forEach((node) => {
+          const mesh = nodeMeshesRef.current.get(node.id);
           if (!mesh) return;
           const worldVec = new THREE.Vector3();
           mesh.getWorldPosition(worldVec);
@@ -257,11 +214,114 @@ export default function ArchitectureThreeCanvas({
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      disposeGroupChildren(dynamicGroup);
+      dynamicGroupRef.current = null;
+      nodeMeshesRef.current.clear();
+      activeCurveRef.current = null;
+      packetRef.current = null;
       if (renderer && renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
       renderer?.dispose();
     };
+  }, []);
+
+  // Effect 2: Rebuild only lightweight scene meshes inside dynamicGroup when diagram/step changes
+  useEffect(() => {
+    const dynamicGroup = dynamicGroupRef.current;
+    if (!dynamicGroup) return;
+
+    disposeGroupChildren(dynamicGroup);
+    nodeMeshesRef.current.clear();
+    activeCurveRef.current = null;
+    packetRef.current = null;
+
+    const nodePosMap = new Map<string, THREE.Vector3>();
+
+    diagram.nodes.forEach((node: DiagramNode) => {
+      const colorHex = KIND_COLORS[node.kind];
+      const isActive = highlightedNodeIds.has(node.id);
+      const geo = createGeometryForKind(node.kind);
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: colorHex,
+        emissiveIntensity: isActive ? 0.55 : 0.16,
+        roughness: 0.35,
+        metalness: 0.45,
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(...node.position);
+      dynamicGroup.add(mesh);
+
+      const edgesGeo = new THREE.EdgesGeometry(geo);
+      const edgesMat = new THREE.LineBasicMaterial({
+        color: isActive ? 0xffffff : colorHex,
+        transparent: true,
+        opacity: isActive ? 0.9 : 0.35,
+      });
+      mesh.add(new THREE.LineSegments(edgesGeo, edgesMat));
+
+      nodePosMap.set(node.id, new THREE.Vector3(...node.position));
+      nodeMeshesRef.current.set(node.id, mesh);
+    });
+
+    const stepCurves: { step: DiagramStep; curve: THREE.QuadraticBezierCurve3 }[] = [];
+
+    visibleSteps.forEach((step, idx) => {
+      const fromPos = nodePosMap.get(step.from);
+      const toPos = nodePosMap.get(step.to);
+      if (!fromPos || !toPos) return;
+
+      const isStepActive = activeStep?.id === step.id;
+      const mid = fromPos.clone().add(toPos).multiplyScalar(0.5);
+      mid.y += idx % 2 === 0 ? 0.65 : -0.65;
+      mid.z += isStepActive ? 0.75 : 0.25;
+
+      const curve = new THREE.QuadraticBezierCurve3(fromPos, mid, toPos);
+      stepCurves.push({ step, curve });
+
+      const curvePoints = curve.getPoints(32);
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(curvePoints);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: isStepActive ? STEP_COLOR_HEX[step.color] : 0x52525b,
+        transparent: true,
+        opacity: isStepActive ? 1 : 0.28,
+      });
+      dynamicGroup.add(new THREE.Line(lineGeo, lineMat));
+    });
+
+    const activeCurveEntry =
+      stepCurves.find((c) => c.step.id === activeStep?.id) ?? stepCurves[0] ?? null;
+
+    if (activeCurveEntry) {
+      activeCurveRef.current = activeCurveEntry.curve;
+      const color = STEP_COLOR_HEX[activeCurveEntry.step.color];
+
+      // Moving packet
+      const packetMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      );
+      const haloMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 16, 16),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45 }),
+      );
+      packetMesh.add(haloMesh);
+      dynamicGroup.add(packetMesh);
+      packetRef.current = packetMesh;
+
+      // Directional cone arrowhead near target
+      const tipPoint = activeCurveEntry.curve.getPoint(0.84);
+      const tangent = activeCurveEntry.curve.getTangent(0.84).normalize();
+      const arrowCone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.36, 12),
+        new THREE.MeshBasicMaterial({ color }),
+      );
+      arrowCone.position.copy(tipPoint);
+      arrowCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
+      dynamicGroup.add(arrowCone);
+    }
   }, [diagram, activeStep, visibleSteps, highlightedNodeIds]);
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -294,7 +354,6 @@ export default function ArchitectureThreeCanvas({
     >
       <div ref={containerRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
 
-      {/* Crisp 2D projected node labels */}
       <div className="pointer-events-none absolute inset-0">
         {diagram.nodes.map((node) => {
           const coords = projectedLabels[node.id];
@@ -323,7 +382,6 @@ export default function ArchitectureThreeCanvas({
         })}
       </div>
 
-      {/* Drag hint + Reset Camera */}
       <div className="absolute right-3 top-3 flex items-center gap-2">
         <span className="hidden rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-[11px] text-zinc-400 sm:inline-block">
           Drag to tilt 3D view

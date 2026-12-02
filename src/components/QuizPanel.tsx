@@ -24,21 +24,24 @@ export default function QuizPanel({
   const [selected, setSelected] = useState<Record<string, number>>(
     savedAttempt?.answers ?? {},
   );
+  const [retaking, setRetaking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     setSelected(savedAttempt?.answers ?? {});
+    setRetaking(false);
   }, [episodeId, savedAttempt]);
 
   const answeredCount = questions.filter((q) => selected[q.id] !== undefined).length;
   const allAnswered = answeredCount === questions.length;
-  const isSubmitted = Boolean(savedAttempt);
+  const showResults = Boolean(savedAttempt) && !retaking;
 
   const handleSubmit = async () => {
     if (!allAnswered || submitting) return;
     setSubmitting(true);
     try {
       await onSubmitQuiz(episodeId, selected);
+      setRetaking(false);
     } finally {
       setSubmitting(false);
     }
@@ -83,7 +86,7 @@ export default function QuizPanel({
 
                   let styleClass =
                     "border-white/10 bg-[#1b1b1b] text-zinc-200 hover:border-white/30";
-                  if (isSubmitted) {
+                  if (showResults) {
                     if (isCorrect) {
                       styleClass =
                         "border-[#46D369]/60 bg-[#46D369]/15 text-white";
@@ -100,16 +103,17 @@ export default function QuizPanel({
                     <button
                       key={option}
                       type="button"
+                      disabled={showResults}
                       onClick={() =>
                         setSelected((prev) => ({ ...prev, [q.id]: optIdx }))
                       }
                       className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left text-xs transition sm:text-sm ${styleClass}`}
                     >
                       <span>{option}</span>
-                      {isSubmitted && isCorrect && (
+                      {showResults && isCorrect && (
                         <CheckCircle2 className="h-4 w-4 shrink-0 text-[#46D369]" />
                       )}
-                      {isSubmitted && isChosen && !isCorrect && (
+                      {showResults && isChosen && !isCorrect && (
                         <XCircle className="h-4 w-4 shrink-0 text-red-400" />
                       )}
                     </button>
@@ -117,7 +121,7 @@ export default function QuizPanel({
                 })}
               </div>
 
-              {isSubmitted && (
+              {showResults && (
                 <p className="mt-3 rounded-lg border border-white/10 bg-[#1a1a1a] px-3 py-2 text-xs text-zinc-300">
                   <strong className="text-white">Why:</strong> {q.explanation}
                 </p>
@@ -132,15 +136,28 @@ export default function QuizPanel({
           {answeredCount} of {questions.length} answered
         </span>
 
-        <button
-          type="button"
-          disabled={!allAnswered || submitting}
-          onClick={handleSubmit}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#f6121d] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-          {isSubmitted ? "Resubmit & Update Score" : "Submit Quiz Answers"}
-        </button>
+        {showResults ? (
+          <button
+            type="button"
+            onClick={() => {
+              setSelected({});
+              setRetaking(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-[#222222] px-5 py-2.5 text-sm font-bold text-white transition hover:border-white/40"
+          >
+            Retake Quiz
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled={!allAnswered || submitting}
+            onClick={handleSubmit}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#f6121d] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+            Submit Quiz Answers
+          </button>
+        )}
       </div>
     </div>
   );

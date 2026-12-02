@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { ensureSchema, getDb, isDbConfigured } from "@/db";
 import { quizAttempts, userProgress, users } from "@/db/schema";
@@ -104,10 +104,15 @@ export async function POST(request: Request) {
     const db = getDb();
     const passwordHash = await hashPassword(body.newPassword);
 
-    await db
+    const updated = await db
       .update(users)
       .set({ passwordHash })
-      .where(eq(users.id, body.studentId));
+      .where(and(eq(users.id, body.studentId), eq(users.role, "student")))
+      .returning({ id: users.id });
+
+    if (updated.length === 0) {
+      return NextResponse.json({ error: "Student not found." }, { status: 404 });
+    }
 
     return NextResponse.json({ ok: true });
   } catch (error) {

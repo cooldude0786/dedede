@@ -1,7 +1,11 @@
 import WorkshopApp from "@/components/WorkshopApp";
 import { isDbConfigured } from "@/db";
 import { getSessionFromCookies } from "@/lib/auth";
-import { getGlobalWorkshopState, getOrCreateUserProgress } from "@/lib/workshopRepo";
+import {
+  getGlobalWorkshopState,
+  getOrCreateUserProgress,
+  getUserIfExists,
+} from "@/lib/workshopRepo";
 
 export const dynamic = "force-dynamic";
 
@@ -12,17 +16,18 @@ export default async function HomePage() {
     getSessionFromCookies(),
   ]);
 
-  const progress =
-    session && dbConfigured
-      ? await getOrCreateUserProgress(session.userId)
-      : null;
+  const dbUser =
+    session && dbConfigured ? await getUserIfExists(session.userId) : null;
 
-  const initialUser = session
+  const progress =
+    dbUser && dbConfigured ? await getOrCreateUserProgress(dbUser.id) : null;
+
+  const initialUser = dbUser
     ? {
-        id: session.userId,
-        name: session.name,
-        email: session.email,
-        role: session.role,
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
       }
     : null;
 

@@ -282,8 +282,9 @@ export default function PresenterDrawer({
                         />
                         <button
                           type="button"
+                          disabled={tempPassword.length < 6}
                           onClick={() => void handlePasswordReset(student.id)}
-                          className="rounded-md bg-[#E50914] px-3 py-1.5 text-xs font-bold text-white"
+                          className="rounded-md bg-[#E50914] px-3 py-1.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Save
                         </button>
