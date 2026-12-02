@@ -20,6 +20,7 @@ export interface QuizSummary {
 export interface UserProgressBundle {
   readTopics: string[];
   completedEpisodes: string[];
+  episodeSummaries: Record<string, string>;
   lastEpisode: string;
   quizzes: Record<string, QuizSummary>;
 }
@@ -124,6 +125,7 @@ export async function getOrCreateUserProgress(
   return {
     readTopics: row?.readTopics ?? [],
     completedEpisodes: row?.completedEpisodes ?? [],
+    episodeSummaries: row?.episodeSummaries ?? {},
     lastEpisode: row?.lastEpisode ?? "intro",
     quizzes,
   };

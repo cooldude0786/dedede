@@ -1,6 +1,10 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { ALL_EPISODE_IDS, EpisodeId } from "@/data/workshopContent";
+import {
+  ALL_EPISODE_IDS,
+  EpisodeId,
+  VERSION_EPISODES,
+} from "@/data/workshopContent";
 import { ensureSchema, getDb, isDbConfigured } from "@/db";
 import { userProgress } from "@/db/schema";
 import { getSessionFromCookies } from "@/lib/auth";
@@ -24,7 +28,33 @@ export async function POST(request: Request) {
       toggleTopicId?: string;
       completeEpisode?: string;
       lastEpisode?: string;
+      episodeSummary?: {
+        episodeId?: string;
+        text?: string;
+      };
     };
+
+    if (body.episodeSummary !== undefined) {
+      const summary = body.episodeSummary;
+      if (!summary || typeof summary !== "object") {
+        return NextResponse.json(
+          { error: "Provide a valid episode summary." },
+          { status: 400 },
+        );
+      }
+      const { episodeId, text } = summary;
+      if (
+        typeof episodeId !== "string" ||
+        !VERSION_EPISODES.some((episode) => episode.id === episodeId) ||
+        typeof text !== "string" ||
+        text.length > 2000
+      ) {
+        return NextResponse.json(
+          { error: "Provide a valid episode summary of at most 2,000 characters." },
+          { status: 400 },
+        );
+      }
+    }
 
     await ensureSchema();
     const db = getDb();
@@ -52,11 +82,24 @@ export async function POST(request: Request) {
         ? body.lastEpisode
         : current.lastEpisode;
 
+    const episodeSummaries = { ...current.episodeSummaries };
+    if (body.episodeSummary) {
+      const { episodeId, text } = body.episodeSummary;
+      if (episodeId && text !== undefined) {
+        if (text.trim()) {
+          episodeSummaries[episodeId] = text;
+        } else {
+          delete episodeSummaries[episodeId];
+        }
+      }
+    }
+
     await db
       .update(userProgress)
       .set({
         readTopics: Array.from(readTopics),
         completedEpisodes: Array.from(completedEpisodes),
+        episodeSummaries,
         lastEpisode,
         updatedAt: new Date(),
       })

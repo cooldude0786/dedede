@@ -8,6 +8,31 @@ export interface TopicItem {
   description: string;
   pros: string[];
   cons: string[];
+  lessonDiagram: TopicLessonDiagram;
+  lessonThemes?: TopicLessonTheme[];
+}
+
+export interface TopicLessonDiagram {
+  title: string;
+  caption: string;
+  paths: {
+    label: string;
+    steps: {
+      label: string;
+      detail: string;
+      kind: "client" | "service" | "data" | "platform" | "process";
+    }[];
+  }[];
+}
+
+export interface TopicLessonTheme {
+  title: string;
+  description: string;
+  usage?: string;
+  flow?: string[];
+  pros?: string[];
+  cons?: string[];
+  takeaway: string;
 }
 
 export interface MappingRow {
@@ -89,6 +114,22 @@ export interface VersionEpisode {
   };
   diagrams: DiagramDefinition[];
   quiz: QuizQuestion[];
+  practicalLab?: {
+    title: string;
+    description: string;
+    prerequisites: string[];
+    commands: {
+      label: string;
+      command: string;
+      description: string;
+      kind: "setup" | "status" | "test" | "stop";
+    }[];
+    typicalFlow?: string[];
+    dashboardUrl: string;
+    dashboardSignals: string[];
+    reflectionQuestions: string[];
+    localOnlyNote: string;
+  };
   takeaway: string;
 }
 
@@ -169,6 +210,122 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Adding boundaries introduces network hops between client, backend, and database.",
           "If any single layer fails without error handling, the user's request fails.",
         ],
+        lessonDiagram: {
+          title: "From user input to a saved short link",
+          caption:
+            "Each component owns a distinct responsibility; the browser never writes directly to the database.",
+          paths: [
+            {
+              label: "Create-link request",
+              steps: [
+                { label: "Browser / Client", detail: "Collects the long URL and starts the request.", kind: "client" },
+                { label: "Backend / API", detail: "Validates input, applies rules, and generates a code.", kind: "service" },
+                { label: "URL Mapping DB", detail: "Durably stores short_code → original_url.", kind: "data" },
+                { label: "HTTP response", detail: "Returns the created short link for display.", kind: "client" },
+              ],
+            },
+          ],
+        },
+        lessonThemes: [
+          {
+            title: "Who Is the Client?",
+            description:
+              "The Client is the application the user directly interacts with, usually a browser or mobile app. It collects user input and sends requests to the system.",
+            usage:
+              "In a URL shortener, the Client receives the long URL, sends a create-link request, waits for the short code, and displays the result.",
+            flow: ["User", "Browser / Mobile App", "Backend / API"],
+            pros: [
+              "Provides a familiar interface for users.",
+              "Can perform immediate, basic form validation.",
+              "Keeps database credentials away from the browser.",
+            ],
+            cons: [
+              "Browser-side validation can be bypassed.",
+              "The Client cannot be trusted to enforce security rules.",
+              "A poor connection can interrupt or repeat requests.",
+            ],
+            takeaway:
+              "The Client starts requests and presents results, but it does not own the critical database or security rules.",
+          },
+          {
+            title: "What Does the Backend/API Do?",
+            description:
+              "The Backend is the application that runs your rules. The API is the interface through which the Client communicates with that application.",
+            usage:
+              "The Backend validates the URL, generates a short code, and decides whether a database lookup or write should happen.",
+            flow: ["Client request", "Backend validation", "API response"],
+            pros: [
+              "Keeps private credentials and critical rules under server control.",
+              "Creates one consistent contract for browsers and mobile apps.",
+            ],
+            cons: [
+              "The Backend becomes unavailable if the application process fails.",
+              "All validation and processing depend on its capacity.",
+            ],
+            takeaway:
+              "The API is the communication contract; the Backend is the application logic behind it.",
+          },
+          {
+            title: "Why Do We Need a Server?",
+            description:
+              "A Server is the machine or managed process that keeps the Backend application running and accepts network requests.",
+            usage:
+              "It listens for HTTPS requests, executes the application code, communicates with the database, and returns a response.",
+            flow: ["DNS / Network", "Server", "Backend process", "Response"],
+            pros: [
+              "Runs application code continuously.",
+              "Handles many Client requests through one network endpoint.",
+            ],
+            cons: [
+              "Requires deployment, availability, and capacity planning.",
+              "A single Server can become a bottleneck.",
+            ],
+            takeaway:
+              "The Server hosts the Backend; it is the runtime place where the API implementation executes.",
+          },
+          {
+            title: "What Does the Database Store?",
+            description:
+              "The Database provides durable storage so short-code mappings survive browser closes and Server restarts.",
+            usage:
+              "V0 stores each short code, its original URL, and its creation time.",
+            flow: ["Backend write", "Database", "Confirmed record", "Backend response"],
+            pros: [
+              "Provides persistent data across restarts.",
+              "Offers unique constraints and indexed lookups.",
+            ],
+            cons: [
+              "Indexes consume space and may slow writes.",
+              "A single database can become a bottleneck as traffic grows.",
+            ],
+            takeaway:
+              "The Database is the durable source of truth; memory inside a Server is not.",
+          },
+          {
+            title: "URL Shortener Example",
+            description:
+              "Trace a complete create-link flow by naming the responsibility of every component.",
+            usage:
+              "The user enters a long URL, the Backend validates it and generates abc123, and the Database stores the mapping.",
+            flow: [
+              "User",
+              "Client: enter URL",
+              "Backend / API",
+              "Database mapping",
+              "Short link returned",
+            ],
+            pros: [
+              "Every layer has a clear responsibility.",
+              "The flow is easy to test, trace, and explain.",
+            ],
+            cons: [
+              "Each network boundary adds latency.",
+              "Failure at any layer can interrupt the request.",
+            ],
+            takeaway:
+              "Client collects, Backend decides, Server runs, and Database remembers.",
+          },
+        ],
       },
       {
         id: "v0-requirements",
@@ -184,6 +341,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Vague goals like 'make it fast' cannot be tested or verified.",
           "Ignoring non-functional needs early leads to painful rewrites when traffic grows.",
         ],
+        lessonDiagram: {
+          title: "Turn a product problem into design constraints",
+          caption:
+            "Requirements guide architecture choices; they are not components to add without a reason.",
+          paths: [
+            {
+              label: "Design reasoning",
+              steps: [
+                { label: "User problem", detail: "People need to create and open short links.", kind: "process" },
+                { label: "Functional needs", detail: "Define actions: create a mapping and redirect by code.", kind: "process" },
+                { label: "Quality targets", detail: "Set measurable goals for latency, availability, and safety.", kind: "process" },
+                { label: "Architecture", detail: "Choose only the components needed to meet those goals.", kind: "service" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v0-web-flow",
@@ -199,6 +372,23 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "DNS lookup or TLS handshake errors stop requests before your code even runs.",
           "In classic request-response, the client waits until the server replies.",
         ],
+        lessonDiagram: {
+          title: "A browser request reaches the URL shortener",
+          caption:
+            "The browser initiates an HTTP request; the server answers with a response and status code.",
+          paths: [
+            {
+              label: "Request and response",
+              steps: [
+                { label: "Browser", detail: "Requests https://short.example/abc123.", kind: "client" },
+                { label: "DNS", detail: "Resolves the host name to a network address.", kind: "platform" },
+                { label: "HTTPS", detail: "Carries the encrypted request to the server.", kind: "platform" },
+                { label: "REST API", detail: "Routes GET /abc123 to the application.", kind: "service" },
+                { label: "HTTP response", detail: "Returns a status such as 302, 404, or 5xx.", kind: "client" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v0-database",
@@ -214,6 +404,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Every extra index uses disk space and slightly slows down new writes.",
           "A single database can become a bottleneck when reads and writes surge.",
         ],
+        lessonDiagram: {
+          title: "Persist a mapping and find it efficiently",
+          caption:
+            "A unique key prevents collisions; an index helps locate the row without scanning the full table.",
+          paths: [
+            {
+              label: "Write and lookup",
+              steps: [
+                { label: "Backend creates code", detail: "Generates a candidate such as abc123.", kind: "service" },
+                { label: "URL mapping row", detail: "Stores code, destination URL, and creation time.", kind: "data" },
+                { label: "Unique constraint", detail: "Rejects a duplicate short code.", kind: "data" },
+                { label: "Index lookup", detail: "Finds the matching row quickly for a redirect.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v0-monolith",
@@ -229,6 +435,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "All features share the same CPU and memory—one heavy endpoint slows down the rest.",
           "You cannot scale just one part independently without copying the entire app.",
         ],
+        lessonDiagram: {
+          title: "One deployable application handles multiple features",
+          caption:
+            "The monolith keeps internal feature calls in one process while using the database for durable data.",
+          paths: [
+            {
+              label: "Shared application process",
+              steps: [
+                { label: "Client request", detail: "Requests link creation or redirect lookup.", kind: "client" },
+                { label: "Monolith", detail: "Contains validation, create-link, and redirect logic together.", kind: "service" },
+                { label: "URL Mapping DB", detail: "Stores mappings shared by the application features.", kind: "data" },
+                { label: "Client response", detail: "Returns a short link or redirect response.", kind: "client" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v0-hld",
@@ -244,6 +466,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Overly vague arrows ('data flows here') hide real failure points.",
           "HLD alone doesn't show low-level schema types or function internals (that's LLD).",
         ],
+        lessonDiagram: {
+          title: "Build a high-level design before coding",
+          caption:
+            "A useful HLD makes boundaries and request direction clear without dropping into implementation details.",
+          paths: [
+            {
+              label: "Design workflow",
+              steps: [
+                { label: "Requirements", detail: "Agree on scope and measurable quality goals.", kind: "process" },
+                { label: "Component boxes", detail: "Name the client, backend, and persistent store.", kind: "process" },
+                { label: "Labeled arrows", detail: "Show requests, data writes, and responses.", kind: "process" },
+                { label: "Review trade-offs", detail: "Check bottlenecks, failures, and missing flows.", kind: "process" },
+              ],
+            },
+          ],
+        },
       },
     ],
     mappingTitle: "Applying V0 to the URL Shortener",
@@ -375,66 +613,125 @@ export const VERSION_EPISODES: VersionEpisode[] = [
     ],
     quiz: [
       {
-        id: "v0-q1",
-        question: "What is the difference between the API and the backend server?",
+        id: "v0-q1-v2",
+        question:
+          "Maya enters a long URL and submits it. Which part should validate the URL and decide what short code to create?",
         options: [
-          "The API is always a separate physical machine.",
-          "The API is the interface/contract clients call; the backend is the application running the logic.",
-          "The API replaces the database.",
+          "The browser, because it collected the input.",
+          "The backend, because it owns application rules and validation.",
+          "The database, because it stores the final mapping.",
         ],
         correctIndex: 1,
         explanation:
-          "In V0, the API is simply the interface exposed by the monolithic backend—not a separate server.",
+          "The browser gathers input, but the backend must validate it and apply trusted business rules before saving anything.",
       },
       {
-        id: "v0-q2",
-        question: "Why does the application need a database for the URL mapping?",
+        id: "v0-q2-v2",
+        question:
+          "After the short link is created, where should abc123 → https://example.com/article live so it survives an app restart?",
         options: [
-          "To make the browser load CSS faster.",
-          "To persist short-code mappings reliably across requests and server restarts.",
-          "Because HTTP requests cannot carry text.",
+          "In the server's temporary memory only.",
+          "In the browser's page state.",
+          "In the persistent URL-mapping database.",
         ],
-        correctIndex: 1,
+        correctIndex: 2,
         explanation:
-          "Memory inside a process disappears on restart; the database is the durable source of truth.",
+          "The database is the durable source of truth; process memory and page state can disappear.",
       },
       {
-        id: "v0-q3",
-        question: "What does DNS help the browser find?",
+        id: "v0-q3-v2",
+        question:
+          "A user opens /abc123. The backend finds the original URL and responds with a redirect. Who makes the next request to that original site?",
         options: [
-          "The network address for a domain name.",
-          "The original long URL inside PostgreSQL.",
-          "Whether the user's input URL is valid.",
+          "The browser, by following the redirect response.",
+          "The database, by loading the destination page.",
+          "The backend, by copying the destination site's page.",
         ],
         correctIndex: 0,
         explanation:
-          "DNS translates human-friendly domain names into network addresses; it does not run app logic.",
+          "The backend returns a redirect response; the browser follows it and requests the destination.",
       },
       {
-        id: "v0-q4",
-        question: "Who follows the redirect response to open the original website?",
+        id: "v0-q4-v2",
+        question:
+          "Leo's browser sends POST /api/short-links with a URL. In V0, what does the API represent?",
         options: [
-          "The database fetches the webpage.",
-          "The browser follows the Location header to request the destination.",
-          "DNS automatically forwards the HTML.",
+          "A communication contract the client calls on the backend.",
+          "A separate database that stores every request.",
+          "A physical machine that replaces the backend.",
         ],
-        correctIndex: 1,
+        correctIndex: 0,
         explanation:
-          "The backend sends a 3xx redirect response, and the browser makes the next request to the destination.",
+          "The API defines how the client requests work; the backend implements the application logic behind it.",
       },
       {
-        id: "v0-q5",
-        question: "What should the system return when a short code does not exist?",
+        id: "v0-q5-v2",
+        question:
+          "During the local load exercise, the dashboard shows responses getting slower as traffic rises. Which observation best describes the user impact?",
         options: [
-          "HTTP 200 OK with an empty redirect.",
-          "A clear not-found response such as HTTP 404.",
-          "Retry the database forever.",
+          "The response-time trend and whether requests are failing.",
+          "The color of the architecture diagram.",
+          "The number of URL fields in the signup form.",
         ],
-        correctIndex: 1,
+        correctIndex: 0,
         explanation:
-          "Error paths are part of the design—unknown codes should return a clear 404 Not Found.",
+          "Response time and failed-request trends show whether the system is serving requests well under load.",
       },
     ],
+    practicalLab: {
+      title: "Monitoring Exercise — Put V0 Under Load",
+      description:
+        "Start the local V0 stack, generate traffic against it, and use Grafana to observe how the system behaves. Run either the 500 RPS demo or the 1k load test, not both at once.",
+      prerequisites: [
+        "Docker Desktop is installed and running.",
+        "Open a terminal in the local V0 exercise folder that contains workshop.bat.",
+        "The V0 app, load-test, and Grafana monitoring files are available in that exercise folder.",
+      ],
+      commands: [
+        {
+          label: "1. Start V0 and monitoring",
+          command: "workshop.bat v0 up",
+          description:
+            "Starts the V0 services and the local monitoring stack. Wait for the command to report readiness before continuing.",
+          kind: "setup",
+        },
+        {
+          label: "2a. Run the 500 RPS live demo",
+          command: "workshop.bat v0 live-demo",
+          description:
+            "Runs the shorter live-demo load profile against the local V0 system.",
+          kind: "test",
+        },
+        {
+          label: "2b. Or run the 1k load test",
+          command: "workshop.bat v0 load-1k",
+          description:
+            "Runs the higher-load profile. Choose this instead of live-demo, and watch the local dashboard while it runs.",
+          kind: "test",
+        },
+        {
+          label: "3. Stop V0 and Grafana monitoring",
+          command: "workshop.bat v0 stop",
+          description:
+            "Stops the V0 services and monitoring containers when the exercise is complete.",
+          kind: "stop",
+        },
+      ],
+      dashboardUrl: "http://localhost:3001",
+      dashboardSignals: [
+        "Request rate / throughput during the test",
+        "Response-time changes as traffic increases",
+        "Errors or failed requests",
+        "Whether the system recovers after the load test ends",
+      ],
+      reflectionQuestions: [
+        "What changed in response time between idle and loaded traffic?",
+        "At what point did errors or slow responses appear, if any?",
+        "Which V0 component would you investigate first if the database or app became the bottleneck?",
+      ],
+      localOnlyNote:
+        "Run these profiles only against the local V0 exercise stack. This workshop repository currently does not include workshop.bat or the Docker/Grafana exercise bundle; get those files from the workshop materials before running these commands.",
+    },
     takeaway:
       "V0 proves the flow works for one user—but one single backend process is a ceiling waiting to be hit when traffic climbs.",
   },
@@ -469,6 +766,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Adds container build/packaging steps to your workflow.",
           "Docker Compose manages one host cleanly, but isn't a multi-cloud cluster orchestrator by itself.",
         ],
+        lessonDiagram: {
+          title: "From application source to a repeatable local stack",
+          caption:
+            "An image is the packaged blueprint; a container is a running instance created from it.",
+          paths: [
+            {
+              label: "Build and run",
+              steps: [
+                { label: "Application + dependencies", detail: "Source code and required runtime packages.", kind: "process" },
+                { label: "Docker image", detail: "Reusable, versioned package for the application.", kind: "platform" },
+                { label: "Container", detail: "A running app instance created from the image.", kind: "platform" },
+                { label: "Compose", detail: "Wires app, database, and proxy services together.", kind: "platform" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v1-replicas",
@@ -484,6 +797,31 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Every replica still pulls in the entire app's memory and dependencies.",
           "All replicas still depend on the same shared database capacity.",
         ],
+        lessonDiagram: {
+          title: "Identical monolith replicas share one source of truth",
+          caption:
+            "The load balancer can choose either copy; both run the same application and use the same database.",
+          paths: [
+            {
+              label: "Request handled by Replica 1",
+              steps: [
+                { label: "Client", detail: "Uses one stable application address.", kind: "client" },
+                { label: "Load balancer", detail: "Routes the request to a healthy copy.", kind: "platform" },
+                { label: "Replica 1", detail: "Runs the complete monolith codebase.", kind: "service" },
+                { label: "Shared database", detail: "Stores data visible to every replica.", kind: "data" },
+              ],
+            },
+            {
+              label: "A later request handled by Replica 2",
+              steps: [
+                { label: "Client", detail: "Makes another request without choosing a replica.", kind: "client" },
+                { label: "Load balancer", detail: "May select a different healthy copy.", kind: "platform" },
+                { label: "Replica 2", detail: "Runs the same monolith application.", kind: "service" },
+                { label: "Shared database", detail: "Returns mappings created by any replica.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v1-scaling",
@@ -499,6 +837,30 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Requires a load balancer in front and stateless app instances (no local-only state).",
           "Scaling the app layer can expose downstream bottlenecks like the database.",
         ],
+        lessonDiagram: {
+          title: "Two ways to add capacity",
+          caption:
+            "Vertical scaling upgrades one machine; horizontal scaling adds instances and distributes requests.",
+          paths: [
+            {
+              label: "Vertical scaling",
+              steps: [
+                { label: "One app instance", detail: "A single server handles all requests.", kind: "service" },
+                { label: "Add CPU / RAM", detail: "Make the existing machine larger.", kind: "platform" },
+                { label: "Hardware ceiling", detail: "Capacity is still limited by one machine.", kind: "process" },
+              ],
+            },
+            {
+              label: "Horizontal scaling",
+              steps: [
+                { label: "Client traffic", detail: "Requests enter through one stable address.", kind: "client" },
+                { label: "Load balancer", detail: "Spreads work across the app pool.", kind: "platform" },
+                { label: "More app replicas", detail: "Add or remove copies as demand changes.", kind: "service" },
+                { label: "Shared database", detail: "Replicas use shared durable state.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v1-lb",
@@ -514,6 +876,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "The load balancer itself sits in the critical path and must be tuned for high concurrency.",
           "Misconfigured timeouts or aggressive passive checks can accidentally mark slow-but-alive replicas dead.",
         ],
+        lessonDiagram: {
+          title: "Route requests to healthy application replicas",
+          caption:
+            "The client sees one entry point; routing policy chooses a healthy backend instance.",
+          paths: [
+            {
+              label: "Request routing",
+              steps: [
+                { label: "Client", detail: "Connects to the service's stable address.", kind: "client" },
+                { label: "Load balancer", detail: "Applies Round Robin or Least Connections.", kind: "platform" },
+                { label: "Health filter", detail: "Excludes replicas that are not ready.", kind: "process" },
+                { label: "Selected replica", detail: "Processes the request and returns a response.", kind: "service" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v1-health",
@@ -529,6 +907,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "A passing /health endpoint only proves the app process responds—not that every dependency (like the DB) is fast.",
           "Overly sensitive health checks under heavy DB load can trigger false-positive outages.",
         ],
+        lessonDiagram: {
+          title: "Health probes update the load balancer's routing pool",
+          caption:
+            "Readiness checks help avoid sending new user requests to crashed or booting instances.",
+          paths: [
+            {
+              label: "Probe and route",
+              steps: [
+                { label: "Health monitor", detail: "Periodically checks each replica's readiness endpoint.", kind: "process" },
+                { label: "Replica response", detail: "Reports whether the app can accept traffic.", kind: "service" },
+                { label: "Routing pool", detail: "Marks unhealthy replicas unavailable for new requests.", kind: "platform" },
+                { label: "User request", detail: "Is sent to a replica still marked healthy.", kind: "client" },
+              ],
+            },
+          ],
+        },
       },
     ],
     mappingTitle: "Applying V1 to the URL Shortener",
@@ -744,6 +1138,73 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Health checks tell the load balancer whether an instance can accept work—though they don't guarantee every downstream dependency is fast.",
       },
     ],
+    practicalLab: {
+      title: "Monitoring Exercise — Load-Balanced V1",
+      description:
+        "Start the local V1 stack and compare how the load-balanced replicas behave under traffic. Run one load profile at a time; load-10k is the most intensive option.",
+      prerequisites: [
+        "Docker Desktop is installed and running.",
+        "Open a terminal in the local V1 exercise folder that contains workshop.bat.",
+        "The V1 app, load-test, and Grafana monitoring files are available in that exercise folder.",
+      ],
+      commands: [
+        {
+          label: "1. Start V1",
+          command: "workshop.bat v1 up",
+          description: "Starts the local V1 services and monitoring stack.",
+          kind: "setup",
+        },
+        {
+          label: "2. Check service status",
+          command: "workshop.bat v1 status",
+          description: "Check that the V1 services are ready before generating load.",
+          kind: "status",
+        },
+        {
+          label: "3a. Run the live demo",
+          command: "workshop.bat v1 live-demo",
+          description: "Runs the shorter demonstration profile.",
+          kind: "test",
+        },
+        {
+          label: "3b. Or run the 1k profile",
+          command: "workshop.bat v1 load-1k",
+          description: "Choose this profile instead of live-demo or load-10k.",
+          kind: "test",
+        },
+        {
+          label: "3c. Or run the 10k profile",
+          command: "workshop.bat v1 load-10k",
+          description:
+            "The most intensive profile. Use it only against the local exercise stack and monitor resource usage.",
+          kind: "test",
+        },
+        {
+          label: "4. Stop V1",
+          command: "workshop.bat v1 stop",
+          description: "Stops the V1 services and its monitoring stack.",
+          kind: "stop",
+        },
+      ],
+      typicalFlow: [
+        "workshop.bat v1 up",
+        "workshop.bat v1 load-1k",
+        "workshop.bat v1 stop",
+      ],
+      dashboardUrl: "http://localhost:3001",
+      dashboardSignals: [
+        "Request rate and response time as traffic is distributed",
+        "Failed requests or error-rate changes",
+        "Replica health or per-replica traffic, if exposed by the supplied dashboard",
+      ],
+      reflectionQuestions: [
+        "Did the load balancer distribute traffic across healthy replicas?",
+        "Did adding replicas change response time or errors?",
+        "What became the next bottleneck after the app tier scaled out?",
+      ],
+      localOnlyNote:
+        "Run these profiles only against the local V1 exercise stack. This workshop repository currently does not include workshop.bat or the Docker/Grafana exercise bundle; get those files from the workshop materials before running these commands.",
+    },
     takeaway:
       "V1 scales the app tier—but if 10,000 people open the exact same popular short link, every replica still hits the database every single time.",
   },
@@ -778,6 +1239,29 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Optimizing writes alone won't fix a read bottleneck.",
           "Hot keys (one viral link) can still concentrate load if not cached.",
         ],
+        lessonDiagram: {
+          title: "Writes are rare; redirect reads dominate",
+          caption:
+            "The traffic pattern determines which path deserves optimization first.",
+          paths: [
+            {
+              label: "Create path — occasional write",
+              steps: [
+                { label: "Create short link", detail: "A user submits one long URL.", kind: "client" },
+                { label: "Link service", detail: "Generates a code and stores a mapping.", kind: "service" },
+                { label: "URL database", detail: "Persists the mapping once.", kind: "data" },
+              ],
+            },
+            {
+              label: "Redirect path — repeated reads",
+              steps: [
+                { label: "Many clicks", detail: "Users repeatedly open the same popular code.", kind: "client" },
+                { label: "Redirect service", detail: "Resolves the code for every request.", kind: "service" },
+                { label: "Read store", detail: "Receives repeated lookups; this path is the hotspot.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v2-redis",
@@ -793,6 +1277,31 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Memory is much more expensive and smaller than disk storage.",
           "Redis is a cache, not the durable source of truth—the database must still hold every mapping.",
         ],
+        lessonDiagram: {
+          title: "Redis sits in front of the durable URL database",
+          caption:
+            "The cache accelerates repeated lookups, while the database remains the source of truth.",
+          paths: [
+            {
+              label: "Fast path — cache hit",
+              steps: [
+                { label: "Redirect request", detail: "Asks for the destination of abc123.", kind: "client" },
+                { label: "Redirect service", detail: "Checks Redis before the database.", kind: "service" },
+                { label: "Redis hit", detail: "Returns the cached URL from memory.", kind: "data" },
+                { label: "302 response", detail: "Sends the browser to the destination.", kind: "client" },
+              ],
+            },
+            {
+              label: "Fallback path — cache miss",
+              steps: [
+                { label: "Redirect service", detail: "Does not find the code in Redis.", kind: "service" },
+                { label: "URL database", detail: "Looks up the durable mapping.", kind: "data" },
+                { label: "Redis cache", detail: "Can retain the result for later requests.", kind: "data" },
+                { label: "302 response", detail: "Returns the destination to the browser.", kind: "client" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v2-cache-aside",
@@ -808,6 +1317,30 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Cache misses pay an extra hop (check Redis → miss → query DB → write Redis).",
           "If Redis fails and traffic falls back to the DB all at once, DB load can spike suddenly.",
         ],
+        lessonDiagram: {
+          title: "Cache-aside handles hits, misses, and expiration",
+          caption:
+            "The application checks the cache first; on a miss it loads from the database and fills Redis with a TTL.",
+          paths: [
+            {
+              label: "Hit path",
+              steps: [
+                { label: "Request code", detail: "Redirect service asks Redis for abc123.", kind: "client" },
+                { label: "Cache hit", detail: "Redis contains a valid mapping.", kind: "data" },
+                { label: "Return URL", detail: "Skip the database for this lookup.", kind: "service" },
+              ],
+            },
+            {
+              label: "Miss path",
+              steps: [
+                { label: "Cache miss", detail: "Redis has no current entry for the code.", kind: "data" },
+                { label: "Database lookup", detail: "Read the authoritative mapping.", kind: "data" },
+                { label: "Cache fill + TTL", detail: "Store a temporary copy that expires.", kind: "service" },
+                { label: "Eviction", detail: "Remove entries when policy or memory pressure requires it.", kind: "process" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v2-separation",
@@ -823,6 +1356,29 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Direct synchronous calls create tight coupling: slow Analytics directly delays user redirects.",
           "More services mean more network calls, deployments, and failure modes to monitor.",
         ],
+        lessonDiagram: {
+          title: "Separate write, read, and analytics responsibilities",
+          caption:
+            "V2 has clear service boundaries, but the redirect still waits for the direct analytics call.",
+          paths: [
+            {
+              label: "Create link",
+              steps: [
+                { label: "Client", detail: "Submits a long URL.", kind: "client" },
+                { label: "Link Creation Service", detail: "Creates a short code and owns writes.", kind: "service" },
+                { label: "URL Mapping DB", detail: "Persists the canonical mapping.", kind: "data" },
+              ],
+            },
+            {
+              label: "Redirect + direct analytics",
+              steps: [
+                { label: "Redirect Service", detail: "Resolves a short code using Redis / DB.", kind: "service" },
+                { label: "Analytics Service", detail: "Receives a direct call; redirect waits for it.", kind: "service" },
+                { label: "Browser response", detail: "Redirect is returned after analytics responds.", kind: "client" },
+              ],
+            },
+          ],
+        },
       },
     ],
     mappingTitle: "Applying V2 to the URL Shortener",
@@ -1103,6 +1659,73 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Direct synchronous coupling puts Analytics latency and availability directly on the user's redirect path.",
       },
     ],
+    practicalLab: {
+      title: "Monitoring Exercise — Cache and Service Separation",
+      description:
+        "Run the local V2 stack and observe the redirect path with Redis and separated services. Use one load profile at a time; load-10k is the most intensive option.",
+      prerequisites: [
+        "Docker Desktop is installed and running.",
+        "Open a terminal in the local V2 exercise folder that contains workshop.bat.",
+        "The V2 app, load-test, and Grafana monitoring files are available in that exercise folder.",
+      ],
+      commands: [
+        {
+          label: "1. Start V2",
+          command: "workshop.bat v2 up",
+          description: "Starts the local V2 services and monitoring stack.",
+          kind: "setup",
+        },
+        {
+          label: "2. Check service status",
+          command: "workshop.bat v2 status",
+          description: "Check that the V2 services are ready before generating load.",
+          kind: "status",
+        },
+        {
+          label: "3a. Run the live demo",
+          command: "workshop.bat v2 live-demo",
+          description: "Runs the shorter demonstration profile.",
+          kind: "test",
+        },
+        {
+          label: "3b. Or run the 1k profile",
+          command: "workshop.bat v2 load-1k",
+          description: "Choose this profile instead of live-demo or load-10k.",
+          kind: "test",
+        },
+        {
+          label: "3c. Or run the 10k profile",
+          command: "workshop.bat v2 load-10k",
+          description:
+            "The most intensive profile. Use it only against the local exercise stack and monitor resource usage.",
+          kind: "test",
+        },
+        {
+          label: "4. Stop V2",
+          command: "workshop.bat v2 stop",
+          description: "Stops the V2 services and its monitoring stack.",
+          kind: "stop",
+        },
+      ],
+      typicalFlow: [
+        "workshop.bat v2 up",
+        "workshop.bat v2 load-1k",
+        "workshop.bat v2 stop",
+      ],
+      dashboardUrl: "http://localhost:3001",
+      dashboardSignals: [
+        "Redirect response time and failed requests",
+        "Cache hit/miss behavior and database activity, if exposed by the supplied dashboard",
+        "Whether service separation changes the measured request path",
+      ],
+      reflectionQuestions: [
+        "What changed between cache-hit and cache-miss traffic?",
+        "Did database activity fall when cached reads were served?",
+        "Could a slow direct Analytics call still affect the redirect?",
+      ],
+      localOnlyNote:
+        "Run these profiles only against the local V2 exercise stack. This workshop repository currently does not include workshop.bat or the Docker/Grafana exercise bundle; get those files from the workshop materials before running these commands.",
+    },
     takeaway:
       "V2 supercharges reads with Redis—but the direct Analytics call means the user's redirect is still hostage to analytics speed. That sets up V3!",
   },
@@ -1137,6 +1760,30 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Analytics updates become eventually consistent (slight delay before counts appear).",
           "Harder to trace a request end-to-end across decoupled async steps.",
         ],
+        lessonDiagram: {
+          title: "Compare waiting for analytics with handing it off",
+          caption:
+            "Synchronous work is on the response path; asynchronous work proceeds independently after publication.",
+          paths: [
+            {
+              label: "Synchronous — V2",
+              steps: [
+                { label: "Redirect service", detail: "Calls Analytics and waits.", kind: "service" },
+                { label: "Analytics service", detail: "Processes the click before acknowledging.", kind: "service" },
+                { label: "Browser redirect", detail: "User waits for analytics to finish.", kind: "client" },
+              ],
+            },
+            {
+              label: "Asynchronous — V3",
+              steps: [
+                { label: "Redirect service", detail: "Publishes a click event and continues.", kind: "service" },
+                { label: "Message queue", detail: "Accepts the event for later processing.", kind: "platform" },
+                { label: "Browser redirect", detail: "Returns without waiting for analytics.", kind: "client" },
+                { label: "Analytics consumer", detail: "Processes the event in the background.", kind: "service" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v3-mq",
@@ -1152,6 +1799,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Adds another piece of infrastructure (the queue broker) to operate and monitor.",
           "If the queue itself goes down without fallback, event publishing needs careful handling.",
         ],
+        lessonDiagram: {
+          title: "Producer, queue, and consumer move a click event",
+          caption:
+            "The producer and consumer can run at different speeds because the broker holds events between them.",
+          paths: [
+            {
+              label: "Asynchronous event pipeline",
+              steps: [
+                { label: "Redirect Service", detail: "Producer creates a click event with code and timestamp.", kind: "service" },
+                { label: "Message queue", detail: "Broker retains the event until it can be consumed.", kind: "platform" },
+                { label: "Analytics Consumer", detail: "Pulls and processes events independently.", kind: "service" },
+                { label: "Analytics store", detail: "Persists aggregated click information.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v3-backlog",
@@ -1167,6 +1830,23 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Growing backlogs mean analytics data lags behind real time.",
           "Duplicate deliveries can inflate counts if idempotency isn't handled.",
         ],
+        lessonDiagram: {
+          title: "A queue absorbs bursts, then drains at consumer pace",
+          caption:
+            "Retries improve delivery resilience, while idempotency protects results from duplicate processing.",
+          paths: [
+            {
+              label: "Burst and recovery",
+              steps: [
+                { label: "Click-event burst", detail: "Producers briefly publish faster than consumers can work.", kind: "client" },
+                { label: "Queue backlog", detail: "Events wait safely while depth grows.", kind: "platform" },
+                { label: "Retry / redelivery", detail: "A failed event may be delivered more than once.", kind: "process" },
+                { label: "Idempotent consumer", detail: "Deduplicates or safely applies the event once.", kind: "service" },
+                { label: "Analytics store", detail: "Receives correct results as backlog drains.", kind: "data" },
+              ],
+            },
+          ],
+        },
       },
       {
         id: "v3-observability",
@@ -1182,6 +1862,22 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "Unrealistic load tests or missing queue metrics can give false confidence.",
           "Dashboards add instrumentation overhead that teams must keep accurate.",
         ],
+        lessonDiagram: {
+          title: "Generate load, collect signals, and inspect system health",
+          caption:
+            "Load testing measures behavior under demand; observability shows what the system is doing while it runs.",
+          paths: [
+            {
+              label: "Measure and investigate",
+              steps: [
+                { label: "k6 load test", detail: "Simulates users and records latency, throughput, and errors.", kind: "process" },
+                { label: "Workshop services", detail: "Handle the generated create and redirect traffic.", kind: "service" },
+                { label: "Metrics + traces", detail: "Expose request duration, failures, and queue depth.", kind: "process" },
+                { label: "Grafana dashboard", detail: "Visualizes trends and helps find bottlenecks.", kind: "platform" },
+              ],
+            },
+          ],
+        },
       },
     ],
     mappingTitle: "Applying V3 to the URL Shortener",
@@ -1465,6 +2161,73 @@ export const VERSION_EPISODES: VersionEpisode[] = [
           "V3 keeps the exact V2 Redis + URL Mapping Database lookup path intact.",
       },
     ],
+    practicalLab: {
+      title: "Monitoring Exercise — Queue-Based V3",
+      description:
+        "Run the local V3 stack and observe how asynchronous analytics behaves under load. Run one profile at a time; load-10k is the most intensive option.",
+      prerequisites: [
+        "Docker Desktop is installed and running.",
+        "Open a terminal in the local V3 exercise folder that contains workshop.bat.",
+        "The V3 app, load-test, and Grafana monitoring files are available in that exercise folder.",
+      ],
+      commands: [
+        {
+          label: "1. Start V3",
+          command: "workshop.bat v3 up",
+          description: "Starts the local V3 services and monitoring stack.",
+          kind: "setup",
+        },
+        {
+          label: "2. Check service status",
+          command: "workshop.bat v3 status",
+          description: "Check that the V3 services are ready before generating load.",
+          kind: "status",
+        },
+        {
+          label: "3a. Run the live demo",
+          command: "workshop.bat v3 live-demo",
+          description: "Runs the shorter demonstration profile.",
+          kind: "test",
+        },
+        {
+          label: "3b. Or run the 1k profile",
+          command: "workshop.bat v3 load-1k",
+          description: "Choose this profile instead of live-demo or load-10k.",
+          kind: "test",
+        },
+        {
+          label: "3c. Or run the 10k profile",
+          command: "workshop.bat v3 load-10k",
+          description:
+            "The most intensive profile. Use it only against the local exercise stack and monitor resource usage.",
+          kind: "test",
+        },
+        {
+          label: "4. Stop V3",
+          command: "workshop.bat v3 stop",
+          description: "Stops the V3 services and its monitoring stack.",
+          kind: "stop",
+        },
+      ],
+      typicalFlow: [
+        "workshop.bat v3 up",
+        "workshop.bat v3 load-1k",
+        "workshop.bat v3 stop",
+      ],
+      dashboardUrl: "http://localhost:3001",
+      dashboardSignals: [
+        "Redirect response time and failed requests",
+        "Queue depth or backlog and consumer processing, if exposed by the supplied dashboard",
+        "Whether analytics processing keeps up after the load profile ends",
+      ],
+      reflectionQuestions: [
+        "Did the redirect response wait for analytics processing?",
+        "What happened to the queue backlog during and after the test?",
+        "How would you distinguish a slow user-facing path from delayed background analytics?",
+      ],
+      localOnlyNote:
+        "Run these profiles only against the local V3 exercise stack. This workshop repository currently does not include workshop.bat or the Docker/Grafana exercise bundle; get those files from the workshop materials before running these commands.",
+    },
     takeaway:
       "Every piece from V0 to V3 earned its place by solving one real bottleneck—never add components without a clear pressure!",
   },

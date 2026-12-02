@@ -21,27 +21,40 @@ export default function QuizPanel({
   savedAttempt,
   onSubmitQuiz,
 }: QuizPanelProps) {
+  const hasCompatibleSavedAttempt = Boolean(
+    savedAttempt &&
+      questions.every((question) =>
+        Object.prototype.hasOwnProperty.call(savedAttempt.answers, question.id),
+      ),
+  );
   const [selected, setSelected] = useState<Record<string, number>>(
-    savedAttempt?.answers ?? {},
+    hasCompatibleSavedAttempt ? savedAttempt?.answers ?? {} : {},
   );
   const [retaking, setRetaking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSelected(savedAttempt?.answers ?? {});
+    setSelected(hasCompatibleSavedAttempt ? savedAttempt?.answers ?? {} : {});
     setRetaking(false);
-  }, [episodeId, savedAttempt]);
+    setSubmitError(null);
+  }, [episodeId, savedAttempt, hasCompatibleSavedAttempt]);
 
   const answeredCount = questions.filter((q) => selected[q.id] !== undefined).length;
   const allAnswered = answeredCount === questions.length;
-  const showResults = Boolean(savedAttempt) && !retaking;
+  const showResults = hasCompatibleSavedAttempt && !retaking;
 
   const handleSubmit = async () => {
     if (!allAnswered || submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
     try {
       await onSubmitQuiz(episodeId, selected);
       setRetaking(false);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : "Unable to submit your answers.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -60,7 +73,7 @@ export default function QuizPanel({
           </h3>
         </div>
 
-        {savedAttempt && (
+        {hasCompatibleSavedAttempt && savedAttempt && (
           <div className="rounded-full border border-[#46D369]/40 bg-[#46D369]/15 px-3.5 py-1 text-xs font-bold text-[#46D369]">
             Saved Score: {savedAttempt.score} / {savedAttempt.total}
           </div>
@@ -111,10 +124,16 @@ export default function QuizPanel({
                     >
                       <span>{option}</span>
                       {showResults && isCorrect && (
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#46D369]" />
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#46D369]">
+                          <CheckCircle2 className="h-4 w-4" />
+                          Correct answer
+                        </span>
                       )}
                       {showResults && isChosen && !isCorrect && (
-                        <XCircle className="h-4 w-4 shrink-0 text-red-400" />
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-red-300">
+                          <XCircle className="h-4 w-4" />
+                          Your answer
+                        </span>
                       )}
                     </button>
                   );
@@ -134,6 +153,8 @@ export default function QuizPanel({
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs text-zinc-400">
           {answeredCount} of {questions.length} answered
+          {!showResults &&
+            (allAnswered ? " · Ready to submit" : " · Answer all questions to submit")}
         </span>
 
         {showResults ? (
@@ -155,10 +176,15 @@ export default function QuizPanel({
             className="inline-flex items-center gap-2 rounded-lg bg-[#E50914] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#f6121d] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            Submit Quiz Answers
+            Submit Answers
           </button>
         )}
       </div>
+      {submitError && (
+        <p role="alert" className="mt-3 text-sm text-red-300">
+          {submitError}
+        </p>
+      )}
     </div>
   );
 }

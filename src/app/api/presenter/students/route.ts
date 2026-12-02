@@ -39,14 +39,30 @@ export async function GET() {
       .orderBy(desc(quizAttempts.submittedAt));
 
     const progressMap = new Map(allProgress.map((p) => [p.userId, p]));
-    const quizMap = new Map<number, Record<string, { score: number; total: number }>>();
+    const quizMap = new Map<
+      number,
+      Record<
+        string,
+        {
+          score: number;
+          total: number;
+          answers: Record<string, number>;
+          submittedAt: string;
+        }
+      >
+    >();
     for (const attempt of allAttempts) {
       if (!quizMap.has(attempt.userId)) {
         quizMap.set(attempt.userId, {});
       }
       const bucket = quizMap.get(attempt.userId)!;
       if (!bucket[attempt.episode]) {
-        bucket[attempt.episode] = { score: attempt.score, total: attempt.total };
+        bucket[attempt.episode] = {
+          score: attempt.score,
+          total: attempt.total,
+          answers: attempt.answers,
+          submittedAt: attempt.submittedAt.toISOString(),
+        };
       }
     }
 

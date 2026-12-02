@@ -1,14 +1,17 @@
 "use client";
 
 import {
+  Activity,
   BookOpen,
   CheckCircle2,
   Compass,
   Eye,
+  ExternalLink,
   Lock,
   MessageSquareQuote,
   PencilRuler,
   Play,
+  Terminal,
   Unlock,
 } from "lucide-react";
 import {
@@ -19,6 +22,7 @@ import {
 } from "@/data/workshopContent";
 import type { PublicWorkshopState, UserProgressBundle } from "@/lib/workshopRepo";
 import DiagramStage from "./DiagramStage";
+import EpisodeSummary from "./EpisodeSummary";
 import QuizPanel from "./QuizPanel";
 import TopicCard from "./TopicCard";
 
@@ -32,6 +36,10 @@ interface EpisodeViewProps {
   onSubmitQuiz: (
     episodeId: string,
     answers: Record<string, number>,
+  ) => Promise<void>;
+  onSaveEpisodeSummary: (
+    episodeId: VersionEpisodeId,
+    text: string,
   ) => Promise<void>;
   onPresenterAction: (
     action: "toggle_episode" | "toggle_diagram",
@@ -47,6 +55,7 @@ export default function EpisodeView({
   onSelectEpisode,
   onToggleTopicRead,
   onSubmitQuiz,
+  onSaveEpisodeSummary,
   onPresenterAction,
 }: EpisodeViewProps) {
   if (activeEpisode === "intro") {
@@ -216,7 +225,7 @@ export default function EpisodeView({
             </h3>
           </div>
           <span className="text-xs text-zinc-400">
-            Click any topic to expand its description and trade-offs
+            Click any topic to open its guided theme slideshow
           </span>
         </div>
 
@@ -344,6 +353,129 @@ export default function EpisodeView({
         questions={episode.quiz}
         savedAttempt={progress.quizzes[episode.id]}
         onSubmitQuiz={onSubmitQuiz}
+      />
+
+      {episode.practicalLab && (
+        <section className="space-y-5 rounded-2xl border border-sky-400/25 bg-gradient-to-br from-sky-400/[0.08] via-[#181818] to-[#141414] p-5 sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sky-300">
+                <Activity className="h-4 w-4" />
+                Hands-on local lab
+              </div>
+              <h3 className="mt-1 text-xl font-extrabold text-white sm:text-2xl">
+                {episode.practicalLab.title}
+              </h3>
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-zinc-300">
+                {episode.practicalLab.description}
+              </p>
+            </div>
+            <a
+              href={episode.practicalLab.dashboardUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-lg border border-sky-300/30 bg-sky-300/10 px-4 py-2.5 text-sm font-bold text-sky-200 transition hover:bg-sky-300/20"
+            >
+              Open Grafana
+              <ExternalLink className="h-4 w-4" />
+            </a>
+          </div>
+
+          <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+              Before you start
+            </h4>
+            <ul className="mt-2 grid gap-2 text-sm text-zinc-300 sm:grid-cols-2">
+              {episode.practicalLab.prerequisites.map((prerequisite) => (
+                <li key={prerequisite} className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+                  <span>{prerequisite}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {episode.practicalLab.typicalFlow && (
+            <div className="rounded-xl border border-sky-300/20 bg-sky-300/[0.04] p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-sky-200">
+                Typical flow
+              </h4>
+              <ol className="mt-2 flex flex-wrap gap-2">
+                {episode.practicalLab.typicalFlow.map((command, index) => (
+                  <li
+                    key={command}
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2"
+                  >
+                    <span className="text-[10px] font-bold text-sky-300">
+                      {index + 1}
+                    </span>
+                    <code className="font-mono text-xs text-zinc-100">{command}</code>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            {episode.practicalLab.commands.map((item) => (
+              <article
+                key={item.command}
+                className={`rounded-xl border p-4 ${
+                  item.kind === "stop"
+                    ? "border-amber-400/20 bg-amber-400/[0.04]"
+                    : item.kind === "test"
+                      ? "border-[#E50914]/25 bg-[#E50914]/[0.04]"
+                      : "border-white/10 bg-[#181818]"
+                }`}
+              >
+                <h4 className="text-sm font-bold text-white">{item.label}</h4>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  {item.description}
+                </p>
+                <div className="mt-3 flex items-center gap-2 overflow-x-auto rounded-lg border border-white/10 bg-black/40 px-3 py-2.5">
+                  <Terminal className="h-4 w-4 shrink-0 text-zinc-500" />
+                  <code className="whitespace-nowrap font-mono text-xs text-zinc-100 sm:text-sm">
+                    {item.command}
+                  </code>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                What to watch in Grafana
+              </h4>
+              <ul className="mt-2 space-y-1.5 text-sm text-zinc-300">
+                {episode.practicalLab.dashboardSignals.map((signal) => (
+                  <li key={signal}>• {signal}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/20 p-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-200">
+                Discuss after the run
+              </h4>
+              <ul className="mt-2 space-y-1.5 text-sm text-zinc-300">
+                {episode.practicalLab.reflectionQuestions.map((question) => (
+                  <li key={question}>• {question}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          <p className="rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-100/80">
+            {episode.practicalLab.localOnlyNote}
+          </p>
+        </section>
+      )}
+
+      <EpisodeSummary
+        key={episode.id}
+        episodeId={episode.id}
+        savedSummary={progress.episodeSummaries[episode.id] ?? ""}
+        onSave={onSaveEpisodeSummary}
       />
 
       {/* Takeaway + Next Episode Transition */}

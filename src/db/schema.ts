@@ -32,6 +32,10 @@ export const userProgress = pgTable("user_progress", {
     .$type<string[]>()
     .notNull()
     .default([]),
+  episodeSummaries: jsonb("episode_summaries")
+    .$type<Record<string, string>>()
+    .notNull()
+    .default({}),
   lastEpisode: text("last_episode").notNull().default("intro"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

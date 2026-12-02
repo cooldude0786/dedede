@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Lock, LogOut, ShieldCheck, Sparkles, Unlock, User } from "lucide-react";
+import Link from "next/link";
+import {
+  BarChart3,
+  Lock,
+  LogOut,
+  ShieldCheck,
+  Sparkles,
+  Unlock,
+  User,
+} from "lucide-react";
 import {
   ALL_EPISODE_IDS,
   VERSION_EPISODES,
@@ -24,6 +33,7 @@ interface WorkshopAppProps {
 const DEFAULT_PROGRESS: UserProgressBundle = {
   readTopics: [],
   completedEpisodes: [],
+  episodeSummaries: {},
   lastEpisode: "intro",
   quizzes: {},
 };
@@ -45,6 +55,7 @@ export default function WorkshopApp({
   const [showHeroOnly, setShowHeroOnly] = useState<boolean>(!initialUser);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [presenterOpen, setPresenterOpen] = useState(false);
+  const [presenterActionError, setPresenterActionError] = useState<string | null>(null);
   const [unlockToast, setUnlockToast] = useState<string | null>(null);
   const prevUnlockedRef = useRef<string[]>(initialWorkshop.unlockedEpisodes);
 
@@ -127,25 +138,58 @@ export default function WorkshopApp({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ episode: episodeId, answers }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      setProgress(data.progress);
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Unable to submit your answers.");
     }
+    setProgress(data.progress);
+  };
+
+  const handleSaveEpisodeSummary = async (
+    episodeId: VersionEpisodeId,
+    text: string,
+  ) => {
+    const res = await fetch("/api/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ episodeSummary: { episodeId, text } }),
+    });
+    if (!res.ok) {
+      const data = await res.json();
+      throw new Error(data.error || "Unable to save your summary.");
+    }
+    const data = (await res.json()) as { progress: UserProgressBundle };
+    setProgress(data.progress);
   };
 
   const handlePresenterAction = async (
     action: "toggle_episode" | "toggle_diagram" | "unlock_all" | "reset_to_v0",
     episode?: VersionEpisodeId,
   ) => {
-    const res = await fetch("/api/presenter/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, episode }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    setPresenterActionError(null);
+    try {
+      const res = await fetch("/api/presenter/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, episode }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        workshop?: PublicWorkshopState;
+      };
+      if (!res.ok) {
+        setPresenterActionError(data.error || "Unable to update workshop access.");
+        return;
+      }
+      if (!data.workshop) {
+        throw new Error("The server returned no updated workshop state.");
+      }
       prevUnlockedRef.current = data.workshop.unlockedEpisodes;
       setWorkshop(data.workshop);
+    } catch (error) {
+      setPresenterActionError(
+        error instanceof Error ? error.message : "Unable to update workshop access.",
+      );
     }
   };
 
@@ -215,14 +259,23 @@ export default function WorkshopApp({
             {user ? (
               <>
                 {isPresenter && (
-                  <button
-                    type="button"
-                    onClick={() => setPresenterOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-[#E50914]/60 bg-[#E50914]/15 px-3 py-1.5 text-xs font-bold text-[#ff737b] transition hover:bg-[#E50914] hover:text-white"
-                  >
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Presenter
-                  </button>
+                  <>
+                    <Link
+                      href="/presenter/students"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-[#1c1c1c] px-3 py-1.5 text-xs font-bold text-zinc-200 transition hover:border-white/35 hover:text-white"
+                    >
+                      <BarChart3 className="h-3.5 w-3.5" />
+                      Quiz Dashboard
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setPresenterOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#E50914]/60 bg-[#E50914]/15 px-3 py-1.5 text-xs font-bold text-[#ff737b] transition hover:bg-[#E50914] hover:text-white"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Presenter
+                    </button>
+                  </>
                 )}
 
                 <div className="hidden items-center gap-1.5 rounded-md border border-white/10 bg-[#1c1c1c] px-2.5 py-1.5 text-xs text-zinc-200 sm:inline-flex">
@@ -287,6 +340,7 @@ export default function WorkshopApp({
           onSelectEpisode={(epId) => void handleSelectEpisode(epId)}
           onToggleTopicRead={(topicId) => void handleToggleTopicRead(topicId)}
           onSubmitQuiz={handleSubmitQuiz}
+          onSaveEpisodeSummary={handleSaveEpisodeSummary}
           onPresenterAction={handlePresenterAction}
         />
       )}
@@ -309,6 +363,7 @@ export default function WorkshopApp({
         <PresenterDrawer
           open={presenterOpen}
           workshop={workshop}
+          actionError={presenterActionError}
           onClose={() => setPresenterOpen(false)}
           onPresenterAction={handlePresenterAction}
         />

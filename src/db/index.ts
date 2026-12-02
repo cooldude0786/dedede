@@ -73,9 +73,15 @@ export async function ensureSchema(): Promise<void> {
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         read_topics JSONB NOT NULL DEFAULT '[]'::jsonb,
         completed_episodes JSONB NOT NULL DEFAULT '[]'::jsonb,
+        episode_summaries JSONB NOT NULL DEFAULT '{}'::jsonb,
         last_episode TEXT NOT NULL DEFAULT 'intro',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+    `;
+
+    await sql`
+      ALTER TABLE user_progress
+      ADD COLUMN IF NOT EXISTS episode_summaries JSONB NOT NULL DEFAULT '{}'::jsonb;
     `;
 
     await sql`

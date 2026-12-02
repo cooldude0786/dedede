@@ -31,6 +31,27 @@ export async function POST(request: Request) {
       episode?: string;
     };
 
+    if (
+      body.action !== "toggle_episode" &&
+      body.action !== "toggle_diagram" &&
+      body.action !== "unlock_all" &&
+      body.action !== "reset_to_v0"
+    ) {
+      return NextResponse.json({ error: "Invalid presenter action." }, { status: 400 });
+    }
+    if (
+      body.action === "toggle_episode" &&
+      (!body.episode || !ALL_EPISODE_IDS.includes(body.episode as EpisodeId))
+    ) {
+      return NextResponse.json({ error: "Invalid episode to toggle." }, { status: 400 });
+    }
+    if (
+      body.action === "toggle_diagram" &&
+      (!body.episode || !VERSION_IDS.includes(body.episode as VersionEpisodeId))
+    ) {
+      return NextResponse.json({ error: "Invalid episode diagram to toggle." }, { status: 400 });
+    }
+
     await ensureSchema();
     const db = getDb();
     const current = await getGlobalWorkshopState();
@@ -46,8 +67,7 @@ export async function POST(request: Request) {
       unlockedDiagrams = new Set(VERSION_IDS);
     } else if (
       body.action === "toggle_episode" &&
-      body.episode &&
-      ALL_EPISODE_IDS.includes(body.episode as EpisodeId)
+      body.episode
     ) {
       if (body.episode === "intro" || body.episode === "v0") {
         unlockedEpisodes.add(body.episode);
@@ -58,8 +78,7 @@ export async function POST(request: Request) {
       }
     } else if (
       body.action === "toggle_diagram" &&
-      body.episode &&
-      VERSION_IDS.includes(body.episode as VersionEpisodeId)
+      body.episode
     ) {
       if (unlockedDiagrams.has(body.episode)) {
         unlockedDiagrams.delete(body.episode);
@@ -69,14 +88,18 @@ export async function POST(request: Request) {
       }
     }
 
-    await db
+    const updatedRows = await db
       .update(workshopState)
       .set({
         unlockedEpisodes: ALL_EPISODE_IDS.filter((id) => unlockedEpisodes.has(id)),
         unlockedDiagrams: VERSION_IDS.filter((id) => unlockedDiagrams.has(id)),
         updatedAt: new Date(),
       })
-      .where(eq(workshopState.id, 1));
+      .where(eq(workshopState.id, 1))
+      .returning({ id: workshopState.id });
+    if (updatedRows.length === 0) {
+      throw new Error("Workshop state row is missing.");
+    }
 
     const updated = await getGlobalWorkshopState();
     return NextResponse.json({ workshop: updated });
