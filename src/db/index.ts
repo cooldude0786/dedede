@@ -7,16 +7,25 @@ type DbInstance = ReturnType<typeof drizzle<typeof schema>>;
 let cachedDb: DbInstance | null = null;
 let schemaReadyPromise: Promise<void> | null = null;
 
+function getRuntimeDbUrl(): string {
+  return (
+    process.env.DATABASE_URL_POOLED?.trim() ||
+    process.env.DATABASE_URL?.trim() ||
+    ""
+  );
+}
+
 export function isDbConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim().length > 0);
+  return getRuntimeDbUrl().length > 0;
 }
 
 export function getDb(): DbInstance {
-  if (!isDbConfigured()) {
+  const url = getRuntimeDbUrl();
+  if (!url) {
     throw new Error("DATABASE_URL is not configured.");
   }
   if (!cachedDb) {
-    const sql = neon(process.env.DATABASE_URL!);
+    const sql = neon(url);
     cachedDb = drizzle(sql, { schema });
   }
   return cachedDb;
@@ -27,7 +36,8 @@ export function getDb(): DbInstance {
  * so fresh Neon databases work immediately without manual migration steps.
  */
 export async function ensureSchema(): Promise<void> {
-  if (!isDbConfigured()) {
+  const url = getRuntimeDbUrl();
+  if (!url) {
     throw new Error("DATABASE_URL is not configured.");
   }
   if (schemaReadyPromise) {
@@ -35,7 +45,7 @@ export async function ensureSchema(): Promise<void> {
   }
 
   schemaReadyPromise = (async () => {
-    const sql = neon(process.env.DATABASE_URL!);
+    const sql = neon(url);
 
     await sql`
       CREATE TABLE IF NOT EXISTS users (
