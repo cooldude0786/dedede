@@ -55,11 +55,11 @@ export const LAB_GUIDES: Record<LabGuideId, LabGuide> = {
     title: "URL Shortener — Step-by-Step Command Guide",
     subtitle:
       "Every command across V0, V1, V2, and V3 to start, verify short-link creation/redirects, inspect Redis & RabbitMQ, run k6 load tests, and stop cleanly.",
-    repoFolder: "c:\\KhizarShaikh\\temp\\WORKSHOP",
+    repoFolder: "WorkshopLoad (repository root)",
     composePrefix: "workshop-v0 .. workshop-v3",
     prerequisites: [
       "Docker Desktop is installed and running.",
-      "Open a terminal in the URL Shortener folder (WORKSHOP) containing workshop.bat.",
+      "Open a terminal in the local WorkshopLoad folder containing workshop.bat.",
       "Ensure .env exists at the root with DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, and DB_NAME.",
       "Stop any previously running version (or voting-system stack) before starting a new one so port 80 / 3000 / 5173 stay free.",
     ],
@@ -542,11 +542,11 @@ DB_NAME=workshop`,
     title: "Voting System — Step-by-Step Command Guide",
     subtitle:
       "Every command across V0, V1, V2, and V3 to run the Voting System locally, cast votes, inspect cached live tallies & RabbitMQ vote-events, and run load tests.",
-    repoFolder: "c:\\KhizarShaikh\\temp\\voting-system",
+    repoFolder: "voting-system (repository root)",
     composePrefix: "voting-v0 .. voting-v3",
     prerequisites: [
       "Docker Desktop is installed and running.",
-      "Open a terminal in c:\\KhizarShaikh\\temp\\voting-system (contains workshop.bat and .env).",
+      "Open a terminal in the local voting-system folder containing workshop.bat and .env.",
       "Stop any running WorkshopLoad (workshop-*) stack first so ports 80, 3000, 5173, 9090, and 3001 do not collide.",
       "Default seeded poll is best-architecture (poll_id: 1, option_id: 1..4).",
     ],
