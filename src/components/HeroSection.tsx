@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { motion } from "framer-motion";
-import { Lock, Play, Sparkles, Unlock } from "lucide-react";
+import { Link2, Lock, Play, Sparkles, Terminal, Unlock, Vote } from "lucide-react";
 import { VERSION_EPISODES, type EpisodeId } from "@/data/workshopContent";
+import type { LabGuideId } from "@/data/labGuides";
 
 const HeroThreeCanvas = dynamic(() => import("./three/HeroThreeCanvas"), {
   ssr: false,
@@ -15,6 +16,7 @@ interface HeroSectionProps {
   userName?: string;
   onPrimaryAction: () => void;
   onSelectEpisode: (episodeId: EpisodeId) => void;
+  onSelectGuide: (guideId: LabGuideId) => void;
 }
 
 const HOW_IT_WORKS = [
@@ -30,6 +32,7 @@ export default function HeroSection({
   userName,
   onPrimaryAction,
   onSelectEpisode,
+  onSelectGuide,
 }: HeroSectionProps) {
   return (
     <section className="relative overflow-hidden border-b border-white/10 bg-[#141414]">
@@ -158,6 +161,78 @@ export default function HeroSection({
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* Hands-On Command Guides (URL Shortener & Voting System) */}
+        <div className="mt-10">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-300">
+              Season 2 · Hands-On Lab Command Guides (V0 – V3)
+            </h2>
+            <span className="text-xs text-zinc-500">
+              Step-by-step terminal commands mapped to every version
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => onSelectGuide("url")}
+              className="group flex flex-col justify-between rounded-xl border border-white/15 bg-[#1a1a1a]/95 p-5 text-left transition duration-200 hover:-translate-y-1 hover:border-[#E50914] hover:shadow-[0_12px_30px_rgba(0,0,0,0.65)]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded bg-[#E50914]/20 px-2.5 py-0.5 text-xs font-bold text-[#ff6b73]">
+                    <Link2 className="h-3.5 w-3.5" />
+                    GUIDE 01 · URL SHORTENER
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300">
+                    <Terminal className="h-3 w-3" />
+                    V0 – V3 Commands
+                  </span>
+                </div>
+                <h3 className="mt-3 text-lg font-bold text-white group-hover:text-[#ff6b73]">
+                  URL Shortener Step-by-Step Guide (WorkshopLoad)
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  Start, check status, test /write & /r/:code redirects, verify Redis cache hits & RabbitMQ queues, and run k6 load tests for V0–V3.
+                </p>
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-zinc-400">
+                <span>workshop-v0 .. workshop-v3</span>
+                <span className="font-semibold text-white">Open Guide →</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectGuide("voting")}
+              className="group flex flex-col justify-between rounded-xl border border-white/15 bg-[#1a1a1a]/95 p-5 text-left transition duration-200 hover:-translate-y-1 hover:border-[#E50914] hover:shadow-[0_12px_30px_rgba(0,0,0,0.65)]"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded bg-[#E50914]/20 px-2.5 py-0.5 text-xs font-bold text-[#ff6b73]">
+                    <Vote className="h-3.5 w-3.5" />
+                    GUIDE 02 · VOTING SYSTEM
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-300">
+                    <Terminal className="h-3 w-3" />
+                    V0 – V3 Commands
+                  </span>
+                </div>
+                <h3 className="mt-3 text-lg font-bold text-white group-hover:text-[#ff6b73]">
+                  Voting System Step-by-Step Guide
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
+                  Start the Voting stack, test /polls, /vote & /results, inspect 5s Redis results cache & RabbitMQ vote-events consumer, and run k6 load tests for V0–V3.
+                </p>
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-zinc-400">
+                <span>voting-v0 .. voting-v3</span>
+                <span className="font-semibold text-white">Open Guide →</span>
+              </div>
+            </button>
           </div>
         </div>
       </div>

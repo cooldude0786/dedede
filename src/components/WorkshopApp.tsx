@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BarChart3,
+  Link2,
   Lock,
   LogOut,
   ShieldCheck,
   Sparkles,
   Unlock,
   User,
+  Vote,
 } from "lucide-react";
 import {
   ALL_EPISODE_IDS,
@@ -17,10 +19,12 @@ import {
   type EpisodeId,
   type VersionEpisodeId,
 } from "@/data/workshopContent";
+import type { LabGuideId } from "@/data/labGuides";
 import type { PublicWorkshopState, UserProgressBundle } from "@/lib/workshopRepo";
 import AuthModal, { type AuthUser } from "./AuthModal";
 import EpisodeView from "./EpisodeView";
 import HeroSection from "./HeroSection";
+import LabGuideView from "./LabGuideView";
 import PresenterDrawer from "./PresenterDrawer";
 
 interface WorkshopAppProps {
@@ -52,6 +56,7 @@ export default function WorkshopApp({
   const [activeEpisode, setActiveEpisode] = useState<EpisodeId>(
     (initialProgress?.lastEpisode as EpisodeId) || "intro",
   );
+  const [activeGuide, setActiveGuide] = useState<LabGuideId | null>(null);
   const [showHeroOnly, setShowHeroOnly] = useState<boolean>(!initialUser);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [presenterOpen, setPresenterOpen] = useState(false);
@@ -92,11 +97,18 @@ export default function WorkshopApp({
     return () => clearInterval(timer);
   }, [user, dbConfigured]);
 
+  const handleSelectGuide = (guideId: LabGuideId) => {
+    setActiveGuide(guideId);
+    setShowHeroOnly(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleSelectEpisode = async (epId: EpisodeId) => {
     if (!user) {
       setAuthModalOpen(true);
       return;
     }
+    setActiveGuide(null);
     setShowHeroOnly(false);
     setActiveEpisode(epId);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -197,6 +209,7 @@ export default function WorkshopApp({
     await fetch("/api/auth/logout", { method: "POST" });
     setUser(null);
     setProgress(DEFAULT_PROGRESS);
+    setActiveGuide(null);
     setShowHeroOnly(true);
     setPresenterOpen(false);
   };
@@ -210,7 +223,10 @@ export default function WorkshopApp({
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
           <button
             type="button"
-            onClick={() => setShowHeroOnly(true)}
+            onClick={() => {
+              setActiveGuide(null);
+              setShowHeroOnly(true);
+            }}
             className="flex items-center gap-2 text-left"
           >
             <span className="text-lg font-black tracking-tight text-[#E50914] sm:text-xl">
@@ -226,7 +242,7 @@ export default function WorkshopApp({
             {ALL_EPISODE_IDS.map((epId) => {
               const isUnlocked =
                 isPresenter || workshop.unlockedEpisodes.includes(epId);
-              const isCurrent = !showHeroOnly && activeEpisode === epId;
+              const isCurrent = !showHeroOnly && activeGuide === null && activeEpisode === epId;
               const label = epId === "intro" ? "Intro" : epId.toUpperCase();
 
               return (
@@ -252,6 +268,34 @@ export default function WorkshopApp({
                 </button>
               );
             })}
+
+            <span className="mx-1 hidden h-4 w-px bg-white/15 sm:inline-block" />
+
+            <button
+              type="button"
+              onClick={() => handleSelectGuide("url")}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition ${
+                activeGuide === "url"
+                  ? "bg-sky-500 text-slate-950"
+                  : "border border-sky-400/25 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20"
+              }`}
+            >
+              <Link2 className="h-3 w-3" />
+              URL Guide
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSelectGuide("voting")}
+              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-bold transition ${
+                activeGuide === "voting"
+                  ? "bg-sky-500 text-slate-950"
+                  : "border border-sky-400/25 bg-sky-400/10 text-sky-200 hover:bg-sky-400/20"
+              }`}
+            >
+              <Vote className="h-3 w-3" />
+              Voting Guide
+            </button>
           </nav>
 
           {/* User / Presenter Actions */}
@@ -315,7 +359,16 @@ export default function WorkshopApp({
       )}
 
       {/* Main Content */}
-      {showHeroOnly || !user ? (
+      {activeGuide ? (
+        <LabGuideView
+          guideId={activeGuide}
+          onSelectGuide={handleSelectGuide}
+          onBackHome={() => {
+            setActiveGuide(null);
+            setShowHeroOnly(true);
+          }}
+        />
+      ) : showHeroOnly || !user ? (
         <HeroSection
           unlockedEpisodes={
             isPresenter ? ALL_EPISODE_IDS : workshop.unlockedEpisodes
@@ -326,10 +379,12 @@ export default function WorkshopApp({
             if (!user) {
               setAuthModalOpen(true);
             } else {
+              setActiveGuide(null);
               setShowHeroOnly(false);
             }
           }}
           onSelectEpisode={(epId) => void handleSelectEpisode(epId)}
+          onSelectGuide={handleSelectGuide}
         />
       ) : (
         <EpisodeView
